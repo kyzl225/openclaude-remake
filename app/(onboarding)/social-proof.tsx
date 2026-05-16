@@ -28,7 +28,7 @@ export default function SocialProofScreen() {
         ))}
       </View>
       <Animated.View entering={FadeInUp.delay(550).duration(600)} style={styles.bottom}>
-        <GlassButton title="Next" onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); router.push('/(onboarding)/pricing'); }} variant="primary" style={styles.cta} />
+        <GlassButton title="Next" onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); router.push('/(onboarding)/face-setup'); }} variant="primary" style={styles.cta} />
         <OnboardingPagination total={10} current={3} />
       </Animated.View>
     </View>

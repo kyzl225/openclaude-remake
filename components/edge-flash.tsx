@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { StyleSheet, Platform, View, Dimensions } from 'react-native';
+import { StyleSheet, View, Dimensions } from 'react-native';
 import Svg, { Defs, Rect, RadialGradient, Stop } from 'react-native-svg';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming, Easing } from 'react-native-reanimated';
 
@@ -26,8 +26,6 @@ export function EdgeFlashOverlay({ visible }: { visible: boolean }) {
   }, [visible]);
 
   const animatedStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
-
-  if (Platform.OS !== 'ios') return null;
 
   return (
     <AnimatedView

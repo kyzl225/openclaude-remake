@@ -7,10 +7,10 @@ import { OnboardingPagination } from '@/components/onboarding-pagination';
 import * as Haptics from 'expo-haptics';
 
 const FEATURES = [
-  { icon: '◈', title: 'Precision Detection', desc: 'Analyzes 4 key areas: complexion, eyes, lips, and sculpt — each with targeted scoring.' },
-  { icon: '◎', title: 'AI-Powered Analysis', desc: 'Powered by GPT-4o vision, trained on professional makeup artistry.' },
-  { icon: '◉', title: 'Streak System', desc: 'Scan daily to build streaks. Consistency is the secret to mastery.' },
-  { icon: '◇', title: 'Progress Tracking', desc: "Watch your scores evolve over time. Improvement becomes visible, then habitual." },
+  { icon: '◈', title: 'Four Beauty Zones', desc: 'Complexion, eyes, lips, and sculpt — each scored separately so you know exactly where to focus.' },
+  { icon: '◎', title: 'Expert-Level Feedback', desc: 'Like having a professional makeup artist look over your shoulder every single morning.' },
+  { icon: '◉', title: 'Daily Streak', desc: 'Scan each morning to build your streak. Consistency is how mastery actually happens.' },
+  { icon: '◇', title: 'See Your Progress', desc: "Watch your scores rise over time. Growth becomes visible — then unstoppable." },
 ];
 
 export default function FeaturesScreen() {

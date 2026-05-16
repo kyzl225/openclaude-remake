@@ -21,15 +21,15 @@ export default function FreeScanScreen() {
 
       <Animated.View entering={FadeInUp.delay(400).duration(700)} style={styles.bottom}>
         <GlassButton
-          title="Take Free Scan"
+          title="Continue"
           onPress={() => {
             Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-            router.replace('/(main)/scan');
+            router.push('/(onboarding)/create-account');
           }}
           variant="primary"
           style={styles.cta}
         />
-        <OnboardingPagination total={10} current={6} />
+        <OnboardingPagination total={10} current={5} />
       </Animated.View>
     </View>
   );

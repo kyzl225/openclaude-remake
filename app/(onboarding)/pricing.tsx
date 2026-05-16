@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import Animated, { FadeInUp } from 'react-native-reanimated';
 import { tokens } from '@/components/theme';
 import { GlassButton } from '@/components/glass-button';
@@ -73,14 +74,15 @@ export default function PricingScreen() {
       <Animated.View entering={FadeInUp.delay(500).duration(600)} style={styles.bottom}>
         <GlassButton
           title="Start Free Scan"
-          onPress={() => {
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            router.push('/(onboarding)/create-account');
+          onPress={async () => {
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+            await AsyncStorage.setItem('@remake_onboarding_complete', 'true');
+            router.replace('/(main)/scan');
           }}
           variant="primary"
           style={styles.cta}
         />
-        <OnboardingPagination total={10} current={4} />
+        <OnboardingPagination total={10} current={5} />
       </Animated.View>
     </View>
   );

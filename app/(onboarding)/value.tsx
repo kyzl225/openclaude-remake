@@ -19,8 +19,8 @@ export default function ValueScreen() {
         <View style={styles.feature}>
           <Text style={styles.featureEmoji}>◎</Text>
           <View style={styles.featureText}>
-            <Text style={styles.featureTitle}>AI That Sees Real Makeup</Text>
-            <Text style={styles.featureDesc}>Not just skin — it reads products, layers, and technique.</Text>
+            <Text style={styles.featureTitle}>Sees Your Real Makeup</Text>
+            <Text style={styles.featureDesc}>Not just skin — it reads your products, layers, and technique.</Text>
           </View>
         </View>
         <View style={styles.feature}>

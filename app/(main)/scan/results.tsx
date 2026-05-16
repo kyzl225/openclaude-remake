@@ -1,35 +1,105 @@
 import { useEffect, useState } from 'react';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import {
+  View, Text, StyleSheet, ScrollView, Pressable, Linking,
+} from 'react-native';
+import Animated, { FadeIn, FadeInUp } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { tokens } from '@/components/theme';
 import { ScoreRing } from '@/components/score-ring';
-import { CategoryItem } from '@/components/category-item';
-import { SuggestionItem } from '@/components/suggestion-item';
 import * as Haptics from 'expo-haptics';
-import type { DiagnosisResult, CoachingResult } from '@/lib/api/types';
+import type { DiagnosisResult, CoachingResult, CategoryAnalysis } from '@/lib/api/types';
+
+const CATEGORY_ICONS: Record<string, string> = {
+  Blending: '✦',
+  Symmetry: '◈',
+  'Colour Harmony': '◉',
+  Coverage: '▣',
+  Cleanliness: '◌',
+  'Brow Framing': '⌒',
+};
+
+function ScoreBar({ score, isPriority }: { score: number; isPriority: boolean }) {
+  return (
+    <View style={styles.barTrack}>
+      <View
+        style={[
+          styles.barFill,
+          { width: `${score}%` as `${number}%` },
+          isPriority && styles.barFillPriority,
+          score < 65 && styles.barFillLow,
+        ]}
+      />
+    </View>
+  );
+}
+
+function CategoryCard({
+  cat,
+  isPro,
+  delay,
+}: {
+  cat: CategoryAnalysis;
+  isPro: boolean;
+  delay: number;
+}) {
+  const openTutorial = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(cat.tutorialQuery)}`;
+    Linking.openURL(url);
+  };
+
+  const tipText = isPro ? cat.tip : cat.tipShort;
+  const scoreColor = cat.score >= 80 ? '#2D7D46' : cat.score >= 65 ? tokens.colors.gold : '#B94040';
+
+  return (
+    <Animated.View entering={FadeInUp.delay(delay).duration(350)} style={styles.card}>
+      <View style={styles.cardHeader}>
+        <View style={styles.cardLeft}>
+          <Text style={styles.cardIcon}>{CATEGORY_ICONS[cat.name]}</Text>
+          <Text style={styles.cardName}>{cat.name}</Text>
+          {cat.isPriority && (
+            <View style={styles.priorityBadge}>
+              <Text style={styles.priorityText}>focus</Text>
+            </View>
+          )}
+        </View>
+        <Text style={[styles.cardScore, { color: scoreColor }]}>{cat.score}</Text>
+      </View>
+
+      <ScoreBar score={cat.score} isPriority={cat.isPriority} />
+
+      <Text style={styles.cardTip}>{tipText}</Text>
+
+      {isPro ? (
+        <Pressable onPress={openTutorial} style={styles.tutorialBtn}>
+          <Text style={styles.tutorialText}>Watch Tutorial →</Text>
+        </Pressable>
+      ) : (
+        <View style={styles.proLock}>
+          <Text style={styles.proLockText}>Upgrade for detailed coaching + tutorial</Text>
+        </View>
+      )}
+    </Animated.View>
+  );
+}
 
 export default function ResultsScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ uri?: string; diagnosis?: string; coaching?: string }>();
   const [diagnosis, setDiagnosis] = useState<DiagnosisResult | null>(null);
   const [coaching, setCoaching] = useState<CoachingResult | null>(null);
 
+  // For now always Pro (paywall not yet wired)
+  const isPro = true;
+
   useEffect(() => {
-    // Parse data passed from loading page
     if (params.diagnosis) {
-      try {
-        setDiagnosis(JSON.parse(params.diagnosis) as DiagnosisResult);
-      } catch (e) {
-        console.error('Failed to parse diagnosis:', e);
-      }
+      try { setDiagnosis(JSON.parse(params.diagnosis) as DiagnosisResult); } catch { /* ignore */ }
     }
     if (params.coaching) {
-      try {
-        setCoaching(JSON.parse(params.coaching) as CoachingResult);
-      } catch (e) {
-        console.error('Failed to parse coaching:', e);
-      }
+      try { setCoaching(JSON.parse(params.coaching) as CoachingResult); } catch { /* ignore */ }
     }
   }, [params.diagnosis, params.coaching]);
 
@@ -43,70 +113,66 @@ export default function ResultsScreen() {
     router.replace('/(main)/home');
   };
 
-  const getCompliment = (score: number): string => {
-    if (score >= 90) return 'Absolutely stunning execution — your makeup artistry is impeccable and camera-ready.';
-    if (score >= 80) return 'Beautiful work with excellent technique — subtle refinements will elevate it further.';
-    return 'Great foundation to build on — targeted adjustments will make your look truly shine.';
-  };
-
-  const categories = diagnosis?.categories ?? [];
-  const suggestions = coaching?.suggestions ?? [];
   const overallScore = diagnosis?.overallScore ?? 0;
-  const compliment = coaching?.compliment ?? getCompliment(overallScore);
+  const verdict = diagnosis?.verdict ?? 'GO';
+  const categories = diagnosis?.categories ?? [];
+  const compliment = coaching?.compliment ?? '';
+
+  const isGo = verdict === 'GO';
 
   return (
-    <View style={styles.container}>
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} scrollEventThrottle={16}>
+    <View style={[styles.root, { paddingTop: insets.top }]}>
+      <ScrollView
+        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Top bar */}
         <View style={styles.topBar}>
           <Pressable style={styles.backBtn} onPress={handleRetake}>
             <Text style={styles.backIcon}>‹</Text>
           </Pressable>
           <Text style={styles.brand}>REMAKE</Text>
-          <View style={styles.spacer} />
+          <View style={{ width: 34 }} />
         </View>
 
-        <Animated.View entering={FadeIn.duration(400)} style={styles.hero}>
+        {/* Score hero */}
+        <Animated.View entering={FadeIn.duration(500)} style={styles.hero}>
           <ScoreRing score={overallScore} visible />
-          <Animated.View entering={FadeIn.duration(400)} style={styles.complimentArea}>
+
+          <View style={[styles.verdictBadge, isGo ? styles.verdictGo : styles.verdictFix]}>
+            <Text style={[styles.verdictText, isGo ? styles.verdictTextGo : styles.verdictTextFix]}>
+              {isGo ? '✓ GO' : '⚠ FIX'}
+            </Text>
+          </View>
+
+          {compliment ? (
             <Text style={styles.compliment}>{compliment}</Text>
-          </Animated.View>
+          ) : null}
         </Animated.View>
 
-        <Animated.View entering={FadeIn.duration(300)}>
-          <View style={styles.divider} />
+        {/* Category cards */}
+        <Animated.View entering={FadeIn.delay(200).duration(300)}>
+          <Text style={styles.sectionLabel}>Breakdown</Text>
         </Animated.View>
 
-        <Animated.View entering={FadeIn.delay(80).duration(300)}>
-          <View style={styles.section}>
-            <Text style={styles.sectionHeader}>Breakdown</Text>
-            {categories.map((cat, i) => (
-              <CategoryItem key={cat.name} name={cat.name} score={cat.score} description={cat.description} delay={i} />
-            ))}
-          </View>
-        </Animated.View>
+        {categories.map((cat, i) => (
+          <CategoryCard key={cat.name} cat={cat} isPro={isPro} delay={180 + i * 70} />
+        ))}
 
-        <Animated.View entering={FadeIn.delay(160).duration(300)}>
-          <View style={styles.divider} />
-        </Animated.View>
-
-        <Animated.View entering={FadeIn.delay(220).duration(300)}>
-          <View style={styles.section}>
-            <Text style={styles.sectionHeader}>Suggestions</Text>
-            {suggestions.map((s, i) => (
-              <SuggestionItem key={i} text={s.text} emphasis={s.emphasis} delay={i + 4} />
-            ))}
-          </View>
-        </Animated.View>
-
-        <Animated.View entering={FadeIn.delay(280).duration(300)}>
-          <View style={styles.bottomCta}>
-            <Pressable style={styles.retakeBtn} onPress={handleRetake}>
-              <Text style={styles.retakeText}>Retake</Text>
-            </Pressable>
-            <Pressable style={styles.doneBtn} onPress={handleDone}>
-              <Text style={styles.doneText}>Done</Text>
-            </Pressable>
-          </View>
+        {/* Action buttons */}
+        <Animated.View entering={FadeIn.delay(700).duration(300)} style={styles.actions}>
+          <Pressable
+            style={({ pressed }) => [styles.retakeBtn, pressed && { opacity: 0.75 }]}
+            onPress={handleRetake}
+          >
+            <Text style={styles.retakeText}>Re-check</Text>
+          </Pressable>
+          <Pressable
+            style={({ pressed }) => [styles.doneBtn, pressed && { opacity: 0.82 }]}
+            onPress={handleDone}
+          >
+            <Text style={styles.doneText}>Done</Text>
+          </Pressable>
         </Animated.View>
       </ScrollView>
     </View>
@@ -114,23 +180,123 @@ export default function ResultsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: tokens.colors.white },
-  scroll: { flex: 1 },
-  scrollContent: { paddingBottom: 50 },
-  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 24, paddingTop: 60, paddingBottom: 14, backgroundColor: tokens.colors.white },
-  backBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: tokens.colors.cream, borderWidth: 1, borderColor: tokens.colors.border, justifyContent: 'center', alignItems: 'center' },
-  backIcon: { fontSize: 20, color: tokens.colors.text },
-  brand: { fontFamily: tokens.fonts.regular, fontSize: 12, fontWeight: '500', letterSpacing: 0.12, textTransform: 'uppercase', color: tokens.colors.gray },
-  spacer: { width: 34 },
-  hero: { alignItems: 'center', paddingVertical: 48, paddingHorizontal: 28 },
-  complimentArea: { marginTop: 24, paddingHorizontal: 20 },
-  compliment: { fontFamily: tokens.fonts.serif, fontSize: 15, fontStyle: 'italic', color: tokens.colors.text, textAlign: 'center', lineHeight: 24 },
-  divider: { height: 1, marginHorizontal: 28, backgroundColor: tokens.colors.pinkDeep, opacity: 0.15 },
-  section: { paddingHorizontal: 28, paddingTop: 24, paddingBottom: 8 },
-  sectionHeader: { fontFamily: tokens.fonts.regular, fontSize: 11, letterSpacing: 0.16, textTransform: 'uppercase', color: tokens.colors.grayLight, fontWeight: '500', marginBottom: 20 },
-  bottomCta: { flexDirection: 'row', gap: 10, paddingHorizontal: 28, paddingTop: 16 },
-  retakeBtn: { flex: 1, paddingVertical: 15, borderRadius: 50, borderWidth: 1, borderColor: tokens.colors.border, alignItems: 'center', backgroundColor: 'transparent' },
-  retakeText: { fontFamily: tokens.fonts.regular, fontSize: 12, fontWeight: '500', letterSpacing: 0.1, textTransform: 'uppercase', color: tokens.colors.text },
-  doneBtn: { flex: 1, paddingVertical: 15, borderRadius: 50, borderWidth: 1, borderColor: tokens.colors.goldSoft, alignItems: 'center', backgroundColor: tokens.colors.white, shadowColor: '#D4AF37', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.1, shadowRadius: 12 },
-  doneText: { fontFamily: tokens.fonts.regular, fontSize: 12, fontWeight: '500', letterSpacing: 0.1, textTransform: 'uppercase', color: tokens.colors.gold },
+  root: { flex: 1, backgroundColor: tokens.colors.white },
+  content: { paddingHorizontal: 20 },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 14,
+    paddingHorizontal: 4,
+  },
+  backBtn: {
+    width: 34, height: 34, borderRadius: 17,
+    backgroundColor: tokens.colors.cream,
+    borderWidth: 1, borderColor: tokens.colors.border,
+    justifyContent: 'center', alignItems: 'center',
+  },
+  backIcon: { fontSize: 20, color: tokens.colors.text, lineHeight: 22 },
+  brand: {
+    fontFamily: tokens.fonts.serif,
+    fontSize: 18, fontWeight: '400', letterSpacing: 0.12,
+    color: tokens.colors.text,
+  },
+  hero: { alignItems: 'center', paddingVertical: 32, gap: 14 },
+  verdictBadge: {
+    paddingHorizontal: 18, paddingVertical: 7,
+    borderRadius: 20, borderWidth: 1.5,
+  },
+  verdictGo: { backgroundColor: '#EBF7EE', borderColor: '#2D7D46' },
+  verdictFix: { backgroundColor: '#FFF4E5', borderColor: '#C47A00' },
+  verdictText: {
+    fontFamily: tokens.fonts.regular,
+    fontSize: 13, fontWeight: '700', letterSpacing: 1.5,
+  },
+  verdictTextGo: { color: '#2D7D46' },
+  verdictTextFix: { color: '#C47A00' },
+  compliment: {
+    fontFamily: tokens.fonts.serif,
+    fontSize: 15, fontStyle: 'italic',
+    color: tokens.colors.text, textAlign: 'center',
+    lineHeight: 23, paddingHorizontal: 16,
+  },
+  sectionLabel: {
+    fontFamily: tokens.fonts.regular,
+    fontSize: 11, fontWeight: '600', letterSpacing: 1.8,
+    textTransform: 'uppercase', color: tokens.colors.grayLight,
+    marginTop: 4, marginBottom: 12,
+  },
+  card: {
+    backgroundColor: tokens.colors.white,
+    borderRadius: 16, padding: 18,
+    borderWidth: 1, borderColor: tokens.colors.border,
+    marginBottom: 10, gap: 10,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04, shadowRadius: 4, elevation: 1,
+  },
+  cardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  cardLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  cardIcon: { fontSize: 14, color: tokens.colors.pinkDeep },
+  cardName: {
+    fontFamily: tokens.fonts.regular, fontSize: 15, fontWeight: '600',
+    color: tokens.colors.text,
+  },
+  priorityBadge: {
+    backgroundColor: tokens.colors.blush, borderRadius: 6,
+    paddingHorizontal: 7, paddingVertical: 2,
+  },
+  priorityText: {
+    fontFamily: tokens.fonts.regular, fontSize: 10,
+    fontWeight: '600', color: tokens.colors.pinkDeep, letterSpacing: 0.5,
+  },
+  cardScore: {
+    fontFamily: tokens.fonts.regular, fontSize: 22, fontWeight: '700',
+  },
+  barTrack: {
+    height: 4, borderRadius: 2, backgroundColor: tokens.colors.border, overflow: 'hidden',
+  },
+  barFill: {
+    height: '100%', borderRadius: 2, backgroundColor: tokens.colors.pinkDeep,
+  },
+  barFillPriority: { backgroundColor: tokens.colors.pinkRich },
+  barFillLow: { backgroundColor: '#C44' },
+  cardTip: {
+    fontFamily: tokens.fonts.regular, fontSize: 13,
+    color: tokens.colors.text, lineHeight: 20,
+  },
+  tutorialBtn: {
+    alignSelf: 'flex-start',
+    paddingVertical: 6, paddingHorizontal: 14,
+    borderRadius: 20, borderWidth: 1,
+    borderColor: tokens.colors.pinkDeep,
+  },
+  tutorialText: {
+    fontFamily: tokens.fonts.regular, fontSize: 12,
+    fontWeight: '600', color: tokens.colors.pinkDeep,
+  },
+  proLock: {
+    backgroundColor: tokens.colors.cream, borderRadius: 8, padding: 10,
+  },
+  proLockText: {
+    fontFamily: tokens.fonts.regular, fontSize: 12,
+    color: tokens.colors.gray, textAlign: 'center',
+  },
+  actions: { flexDirection: 'row', gap: 10, marginTop: 16 },
+  retakeBtn: {
+    flex: 1, paddingVertical: 15, borderRadius: 50,
+    borderWidth: 1.5, borderColor: tokens.colors.border,
+    alignItems: 'center',
+  },
+  retakeText: {
+    fontFamily: tokens.fonts.regular, fontSize: 13,
+    fontWeight: '500', color: tokens.colors.text,
+  },
+  doneBtn: {
+    flex: 1, paddingVertical: 15, borderRadius: 50,
+    backgroundColor: tokens.colors.accent, alignItems: 'center',
+  },
+  doneText: {
+    fontFamily: tokens.fonts.regular, fontSize: 13,
+    fontWeight: '600', color: '#FFF9F7',
+  },
 });

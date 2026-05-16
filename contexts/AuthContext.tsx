@@ -30,16 +30,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const isDevMode = process.env.EXPO_PUBLIC_DEV_BYPASS === 'true'
 
   useEffect(() => {
+    if (isDevMode) {
+      setIsLoading(false)
+      return
+    }
+
     const supabase = createClient()
 
-    // Get initial session
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session)
       setUser(session?.user ?? null)
       setIsLoading(false)
     })
 
-    // Listen for auth changes
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
@@ -49,7 +52,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     })
 
     return () => subscription.unsubscribe()
-  }, [])
+  }, [isDevMode])
 
   const signInWithDevBypass = async () => {
     if (!isDevMode) return

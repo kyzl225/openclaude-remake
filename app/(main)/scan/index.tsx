@@ -1,8 +1,8 @@
 import { useRouter } from 'expo-router';
 import { useState, useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, Pressable, Alert } from 'react-native';
+import { View, Text, StyleSheet, Pressable, Alert, Image } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeInDown, FadeOut } from 'react-native-reanimated';
 import * as ImagePicker from 'expo-image-picker';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,17 +14,18 @@ import { EdgeFlashOverlay } from '@/components/edge-flash';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useSettings } from '@/contexts/settings-context';
 
-// Person silhouette — warm, personal, shows it's "your" space
-function SettingsSparkle({ onPress }: { onPress?: () => void }) {
+const LOW_LIGHT_EV_THRESHOLD = 1.5;
+
+function SettingsSparkle({ onPress, photo }: { onPress?: () => void; photo?: string | null }) {
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.pfpBtn, pressed && styles.pfpBtnPressed]}>
-      {/* Ring light glow */}
       <View style={styles.pfpGlow}>
         <View style={styles.pfpGlowInner} />
       </View>
-      {/* White glass circle with goldSoft border */}
       <View style={styles.pfpBtnRing}>
-        <MaterialIcons name="person" size={22} color={tokens.colors.gold} />
+        {photo
+          ? <Image source={{ uri: photo }} style={styles.pfpImage} />
+          : <MaterialIcons name="person" size={22} color={tokens.colors.gold} />}
       </View>
     </Pressable>
   );
@@ -35,8 +36,9 @@ export default function ScanScreen() {
   const insets = useSafeAreaInsets();
   const [permission, requestPermission] = useCameraPermissions();
   const [flash, setFlash] = useState(false);
+  const [showLowLight, setShowLowLight] = useState(false);
   const cameraRef = useRef<CameraView>(null);
-  const { settings } = useSettings();
+  const { settings, profilePhoto } = useSettings();
 
   useEffect(() => {
     if (permission === null) requestPermission();
@@ -46,10 +48,20 @@ export default function ScanScreen() {
     if (settings.hapticsEnabled) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     if (!cameraRef.current) return;
     try {
-      const photo = await cameraRef.current.takePictureAsync({ quality: 0.7, skipProcessing: true });
-      if (photo?.uri) {
-        router.push({ pathname: '/(main)/scan/preview', params: { uri: photo.uri } });
+      const photo = await cameraRef.current.takePictureAsync({ quality: 0.7, exif: true });
+      if (!photo?.uri) return;
+
+      const rawEv = photo.exif?.BrightnessValue;
+      const ev = typeof rawEv === 'number' ? rawEv
+        : typeof rawEv === 'string' ? parseFloat(rawEv)
+        : null;
+
+      if (ev !== null && ev < LOW_LIGHT_EV_THRESHOLD) {
+        setShowLowLight(true);
+        setTimeout(() => setShowLowLight(false), 3500);
       }
+
+      router.push({ pathname: '/(main)/scan/preview', params: { uri: photo.uri } });
     } catch {
       Alert.alert('Camera error', 'Could not capture photo');
     }
@@ -101,7 +113,7 @@ export default function ScanScreen() {
 
       {/* PFP button — top left */}
       <Animated.View entering={FadeIn.delay(200)} style={[styles.topBar, { paddingTop: insets.top + 14 }]}>
-        <SettingsSparkle onPress={() => router.push('/(main)/settings')} />
+        <SettingsSparkle onPress={() => router.push('/(main)/settings')} photo={profilePhoto} />
       </Animated.View>
 
       {/* Bottom controls — HTML brand matching */}
@@ -123,6 +135,19 @@ export default function ScanScreen() {
           <FlashIcon active={flash} />
         </Pressable>
       </Animated.View>
+
+      {/* Low-light warning banner — below top bar */}
+      {showLowLight && (
+        <Animated.View
+          entering={FadeInDown.springify().damping(18)}
+          exiting={FadeOut.duration(200)}
+          style={[styles.lowLightBanner, { top: insets.top + 86 }]}
+          pointerEvents="none"
+        >
+          <Text style={styles.lowLightIcon}>✦</Text>
+          <Text style={styles.lowLightText}>Move to brighter light</Text>
+        </Animated.View>
+      )}
 
       <EdgeFlashOverlay visible={flash} />
     </View>
@@ -164,17 +189,20 @@ const styles = StyleSheet.create({
     borderRadius: 28,
     backgroundColor: 'rgba(255,255,255,0.08)',
   },
-  // White glass circle with goldSoft border — same as GlassButton
   pfpBtnRing: {
     width: 48, height: 48, borderRadius: 24,
     backgroundColor: 'rgba(255,255,255,0.85)',
     borderWidth: 1.5,
     borderColor: tokens.colors.goldSoft,
     justifyContent: 'center', alignItems: 'center',
+    overflow: 'hidden',
     shadowColor: '#D4AF37',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.15,
     shadowRadius: 6,
+  },
+  pfpImage: {
+    width: 48, height: 48, borderRadius: 24,
   },
 
   // Bottom controls
@@ -204,6 +232,33 @@ const styles = StyleSheet.create({
   // Flash — sideBtn wrapper for SVG icon
   sideBtn: { width: 48, height: 48, justifyContent: 'center', alignItems: 'center' },
   sideBtnPressed: { transform: [{ scale: 0.90 }] },
+
+  // Low-light banner
+  lowLightBanner: {
+    position: 'absolute',
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(18,4,10,0.78)',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 20,
+    zIndex: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(229,57,154,0.35)',
+  },
+  lowLightIcon: {
+    fontSize: 9,
+    color: tokens.colors.pinkDeep,
+  },
+  lowLightText: {
+    fontFamily: tokens.fonts.regular,
+    fontSize: 11,
+    fontWeight: '500',
+    color: 'rgba(255,210,235,0.9)',
+    letterSpacing: 0.3,
+  },
 
   // Permission screen
   permissionText: { fontFamily: tokens.fonts.regular, fontSize: 15, color: '#fff', textAlign: 'center', paddingHorizontal: 40 },
